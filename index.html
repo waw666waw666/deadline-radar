@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Deadline Radar — student deadline triage</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:0;background:#0f1420;color:#e8ecf4}
+main{max-width:860px;margin:0 auto;padding:24px 16px 48px}
+h1{font-size:28px;margin:8px 0 4px}.sub{color:#9aa7bd;margin:0 0 20px}
+.card{background:#171e2e;border:1px solid #26314a;border-radius:12px;padding:16px;margin:12px 0}
+input,button{font:inherit;border-radius:8px;border:1px solid #33415e;background:#0f1420;color:#e8ecf4;padding:8px 10px}
+button{background:#2f6fed;border-color:#2f6fed;cursor:pointer}
+form{display:flex;flex-wrap:wrap;gap:8px}form input[name=title]{flex:2;min-width:160px}
+.row{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #26314a}
+.row:last-child{border-bottom:0}.meta{color:#9aa7bd;font-size:14px}
+.score{font-weight:700;font-size:20px;min-width:76px;text-align:right}
+.critical{color:#ff7a7a}.high{color:#ffb86b}.watch{color:#ffe08a}.calm{color:#8be09a}
+</style></head><body><main>
+<h1>Deadline Radar</h1>
+<p class="sub">Every assignment, ranked by real risk — days left × grade weight × effort. Offline, no account, your data stays in this browser.</p>
+<div class="card"><form id="add">
+<input name="title" placeholder="Assignment title" required>
+<input name="course" placeholder="Course" size="10">
+<input name="due" type="date" required>
+<input name="weight" type="number" min="0" max="100" placeholder="Weight %" size="8">
+<input name="hours" type="number" min="0" step="0.5" placeholder="Est. hours" size="8">
+<button>Add</button></form></div>
+<div class="card"><h2>Risk ranking</h2><div id="list"></div>
+<p><button id="ics">Export .ics calendar</button> <button id="demo">Load demo data</button></p></div>
+<div class="card"><h2>Daily plan (max 6h/day)</h2><div id="plan"></div></div>
+</main>
+<script src="app.js"></script>
+<script>
+var KEY='deadline-radar-v1';
+var items=[]; try{items=JSON.parse(localStorage.getItem(KEY))||[]}catch(e){}
+function save(){localStorage.setItem(KEY,JSON.stringify(items))}
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function render(){
+  var today=new Date(); today.setHours(0,0,0,0);
+  var ranked=DeadlineRadar.rank(items,today);
+  document.getElementById('list').innerHTML=ranked.length?ranked.map(function(r){
+    return '<div class="row"><div><b>'+esc(r.item.title)+'</b><div class="meta">'+esc(r.item.course||'')+' · due '+esc(r.item.due)+' · weight '+(r.item.weight||0)+'% · est '+(r.item.hours||0)+'h</div></div><div class="score '+DeadlineRadar.band(r.score)+'">'+r.score+'<div class="meta">'+DeadlineRadar.band(r.score)+'</div></div></div>';
+  }).join(''):'<p class="meta">Nothing yet — add an assignment or load demo data.</p>';
+  var plan=DeadlineRadar.dailyPlan(items,today,6,14);
+  document.getElementById('plan').innerHTML=plan.length?plan.map(function(p){
+    return '<div class="row"><div><b>'+p.date.toDateString()+'</b><div class="meta">'+p.entries.map(function(e){return esc(e.title)+' '+e.hours+'h'}).join(' · ')+'</div></div><div class="score">'+p.total+'h</div></div>';
+  }).join(''):'<p class="meta">No plan yet.</p>';
+}
+document.getElementById('add').addEventListener('submit',function(ev){
+  ev.preventDefault(); var f=new FormData(ev.target);
+  items.push({title:f.get('title'),course:f.get('course'),due:f.get('due'),weight:+f.get('weight')||0,hours:+f.get('hours')||0});
+  save(); ev.target.reset(); render();
+});
+document.getElementById('demo').addEventListener('click',function(){
+  var d=function(n){var t=new Date();t.setDate(t.getDate()+n);return t.toISOString().slice(0,10)};
+  items=[{title:'Final essay',course:'ENG 201',due:d(2),weight:30,hours:10},
+         {title:'Calculus quiz',course:'MATH 151',due:d(1),weight:5,hours:2},
+         {title:'Group project slides',course:'CS 305',due:d(6),weight:20,hours:8},
+         {title:'Reading response',course:'HIST 110',due:d(12),weight:5,hours:3}];
+  save(); render();
+});
+document.getElementById('ics').addEventListener('click',function(){
+  var blob=new Blob([DeadlineRadar.toICS(items)],{type:'text/calendar'});
+  var a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='deadline-radar.ics'; a.click();
+});
+render();
+</script></body></html>
